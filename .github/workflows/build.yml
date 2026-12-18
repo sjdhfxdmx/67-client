@@ -1,0 +1,64 @@
+name: Zbuduj 67 Client
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  SQLX_OFFLINE: "true"
+  CARGO_PROFILE_RELEASE_LTO: "thin"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+  CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "off"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: 67Client-Windows
+            file: 67Client-main/target/release/client67_app.exe
+          - os: ubuntu-22.04
+            name: 67Client-Linux
+            file: 67Client-main/target/release/client67_app
+          - os: macos-latest
+            name: 67Client-macOS
+            file: 67Client-main/target/release/client67_app
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rozpakuj projekt
+        shell: bash
+        run: python -m zipfile -e 67Client.zip . || python3 -m zipfile -e 67Client.zip .
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 67Client-main
+
+      - name: (Linux) Biblioteki systemowe
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config clang python3 \
+            libfontconfig-dev libfreetype-dev \
+            libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libdbus-1-dev
+
+      - name: Budowanie
+        working-directory: 67Client-main
+        run: cargo build --release --bin client67_app
+
+      - name: Wgraj gotowy plik
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
